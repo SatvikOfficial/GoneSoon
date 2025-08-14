@@ -137,7 +137,7 @@ export default function ShortCodePage({ params }: PageProps) {
 
     // Collect analytics in a separate useEffect to avoid hydration issues
     useEffect(() => {
-        if (link && !showPasswordInput) {
+        if (link && !showPasswordInput && clientIp !== null) {
             try {
                 // Try to discover public IP from a lightweight service (fallback only).
                 const sendBeacon = () => {

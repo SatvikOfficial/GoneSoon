@@ -57,13 +57,11 @@ interface Analytics {
     }
 }
 
-interface AnalyticsDashboardProps {
-    shortcode: string;
-}
+interface AnalyticsDashboardProps { shortcode: string; linkId?: number | null }
 
 interface LinkRow { id: number; impressions?: number | null; original_url?: string; created_at?: string }
 
-export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProps) {
+export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashboardProps) {
     const [session, setSession] = useState<Session | null>(null);
     const [user, setUser] = useState<User | null>(null);
     const [link, setLink] = useState<LinkRow | null>(null);
@@ -94,9 +92,14 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
 
     useEffect(() => {
         if (session) {
-            fetchLinkData();
+            if (linkId) {
+                // If linkId is provided from server, we can set it directly to avoid an extra client fetch
+                setLink({ id: linkId, impressions: null, original_url: undefined, created_at: undefined });
+            } else {
+                fetchLinkData();
+            }
         }
-    }, [session, shortcode]);
+    }, [session, shortcode, linkId]);
 
     useEffect(() => {
         if (link) {
@@ -286,6 +289,12 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
             const clicksByCountry = enrichedData.reduce((acc: Record<string, number>, click) => {
                 const country = click.country || 'Unknown';
                 acc[country] = (acc[country] || 0) + 1;
+                return acc;
+            }, {} as Record<string, number>);
+
+            const clicksByCity = enrichedData.reduce((acc: Record<string, number>, click) => {
+                const city = click.city || 'Unknown';
+                acc[city] = (acc[city] || 0) + 1;
                 return acc;
             }, {} as Record<string, number>);
 
@@ -806,7 +815,9 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                                         />
                                         <YAxis />
                                         <Tooltip 
-                                            labelFormatter={(value) => new Date(value).toLocaleString()}
+                                            labelFormatter={(value) => {
+                                                try { return new Date(String(value)).toLocaleDateString(); } catch { return String(value); }
+                                            }}
                                             contentStyle={{ backgroundColor: '#1f2937', border: 'none' }}
                                         />
                                         <Line type="monotone" dataKey="clicks" stroke="#22c55e" dot={false} />
@@ -836,6 +847,22 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                                 </div>
                             )}
 
+                            {/* City Distribution */}
+                            {analyticsData?.rawData?.some(d => !!d.city) && (
+                                <div className="bg-gray-900/50 border border-gray-800 rounded-xl p-6">
+                                    <h3 className="text-xl font-semibold mb-4">Traffic by City</h3>
+                                    <ResponsiveContainer width="100%" height={300}>
+                                        <BarChart data={Object.entries(analyticsData.rawData.reduce((acc: Record<string, number>, c) => { const k = c.city || 'Unknown'; acc[k] = (acc[k]||0)+1; return acc; }, {})).map(([city, clicks]) => ({ city, clicks })).slice(0, 10)}>
+                                            <CartesianGrid strokeDasharray="3 3" />
+                                            <XAxis dataKey="city" />
+                                            <YAxis />
+                                            <Tooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none' }} />
+                                            <Bar dataKey="clicks" fill="#06b6d4" />
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            )}
+
                             {/* Device Distribution */}
                             {analyticsData?.charts?.devices && analyticsData.charts.devices.length > 0 && (
                                 <div className="bg-gray-900/50 border border-gray-800 rounded-xl p-6">
@@ -847,7 +874,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                                                 cx="50%"
                                                 cy="50%"
                                                 labelLine={false}
-                                                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                                label={({ name, percent }) => `${name} ${(((percent ?? 0) * 100).toFixed(0))}%`}
                                                 outerRadius={80}
                                                 fill="#8884d8"
                                                 dataKey="value"
