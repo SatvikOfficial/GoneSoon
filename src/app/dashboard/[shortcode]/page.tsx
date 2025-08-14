@@ -26,10 +26,10 @@ export default async function AnalyticsPage({ params }: PageProps) {
             .eq("short_code", shortcode)
             .single();
 
-        // Return the analytics dashboard with the shortcode and link id for client queries
-        return <AnalyticsDashboard shortcode={shortcode} linkId={data?.id ?? null} />;
+        // Return the analytics dashboard with the full link data
+        return <AnalyticsDashboard shortcode={shortcode} linkId={data?.id ?? null} linkData={data} />;
     } catch (error) {
         // If anything fails, return with default link and empty analytics
-        return <AnalyticsDashboard shortcode={shortcode} linkId={null} />;
+        return <AnalyticsDashboard shortcode={shortcode} linkId={null} linkData={null} />;
     }
 }

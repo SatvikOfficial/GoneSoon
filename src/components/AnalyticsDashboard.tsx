@@ -6,6 +6,21 @@ import type { Session, User } from '@supabase/supabase-js';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, BarChart, Bar, PieChart, Pie, Cell, ResponsiveContainer, AreaChart, Area } from 'recharts';
 import Papa from 'papaparse';
 import Heatmap from '@/components/Heatmap';
+import AnalyticsView from '@/components/AnalyticsView';
+
+interface AnalyticsDashboardProps {
+    shortcode: string;
+    linkData: Link | null;
+}
+
+interface Link {
+    id: number;
+    short_code: string;
+    original_url: string;
+    created_at: string;
+    user_id: string;
+    is_disabled: boolean;
+}
 
 interface ClickData {
     id: string;
@@ -57,14 +72,19 @@ interface Analytics {
     }
 }
 
-interface AnalyticsDashboardProps { shortcode: string; linkId?: number | null }
+interface AnalyticsDashboardProps {
+    shortcode: string;
+}
 
-interface LinkRow { id: number; impressions?: number | null; original_url?: string; created_at?: string }
-
-export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashboardProps) {
+export default function AnalyticsDashboard({ shortcode, linkData }: AnalyticsDashboardProps) {
+    useEffect(() => {
+        if (linkData) {
+            setLink(linkData);
+        }
+    }, [linkData]);
     const [session, setSession] = useState<Session | null>(null);
     const [user, setUser] = useState<User | null>(null);
-    const [link, setLink] = useState<LinkRow | null>(null);
+    const [link, setLink] = useState<any>(null);
     const [analyticsData, setAnalyticsData] = useState<Analytics | null>(null);
     const [currentItems, setCurrentItems] = useState<EnrichedClickData[]>([]);
     const [showRawData, setShowRawData] = useState(false);
@@ -92,14 +112,9 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
 
     useEffect(() => {
         if (session) {
-            if (linkId) {
-                // If linkId is provided from server, we can set it directly to avoid an extra client fetch
-                setLink({ id: linkId, impressions: null, original_url: undefined, created_at: undefined });
-            } else {
-                fetchLinkData();
-            }
+            fetchLinkData();
         }
-    }, [session, shortcode, linkId]);
+    }, [session, shortcode]);
 
     useEffect(() => {
         if (link) {
@@ -121,7 +136,7 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
         }
 
         console.log('Link data fetched:', data);
-        setLink(data as LinkRow);
+        setLink(data);
     };
 
     const fetchAnalyticsData = async () => {
@@ -238,22 +253,16 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
             console.log('Raw analytics data:', data);
 
             // Add computed metrics to each click record
-            const enrichedData = data?.map(click => {
-                let referrerDomain = 'Direct';
-                if (click.referrer) {
-                    try { referrerDomain = new URL(click.referrer).hostname; } catch { referrerDomain = 'Other'; }
-                }
-                return {
-                    ...click,
-                    browser: `${click.browser_name || 'Unknown'} ${click.browser_version || ''}`.trim(),
-                    os: `${click.os_name || 'Unknown'} ${click.os_version || ''}`.trim(),
-                    referrer_domain: referrerDomain,
-                    // Add default values for missing columns
-                    screen_resolution: 'Unknown',
-                    language: 'Unknown',
-                    time_on_page: 0
-                } as EnrichedClickData;
-            }) || [];
+            const enrichedData = data?.map(click => ({
+                ...click,
+                browser: `${click.browser_name || 'Unknown'} ${click.browser_version || ''}`.trim(),
+                os: `${click.os_name || 'Unknown'} ${click.os_version || ''}`.trim(),
+                referrer_domain: click.referrer ? new URL(click.referrer).hostname : 'Direct',
+                // Add default values for missing columns
+                screen_resolution: 'Unknown',
+                language: 'Unknown',
+                time_on_page: 0
+            })) || [];
 
             console.log('Enriched analytics data:', enrichedData);
 
@@ -266,7 +275,7 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
             const ctr = link?.impressions ? (totalClicks / link.impressions * 100).toFixed(2) + '%' : 'N/A';
 
             // Engagement metrics
-            const bounceRate = totalClicks > 0 ? enrichedData.filter(click => (click.time_on_page ?? 0) < 10).length / totalClicks * 100 : 0;
+            const bounceRate = totalClicks > 0 ? enrichedData.filter(click => click.time_on_page < 10).length / totalClicks * 100 : 0;
             
             // Time-based metrics
             const clicksByHour = enrichedData.reduce((acc: Record<number, number>, click) => {
@@ -289,12 +298,6 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
             const clicksByCountry = enrichedData.reduce((acc: Record<string, number>, click) => {
                 const country = click.country || 'Unknown';
                 acc[country] = (acc[country] || 0) + 1;
-                return acc;
-            }, {} as Record<string, number>);
-
-            const clicksByCity = enrichedData.reduce((acc: Record<string, number>, click) => {
-                const city = click.city || 'Unknown';
-                acc[city] = (acc[city] || 0) + 1;
                 return acc;
             }, {} as Record<string, number>);
 
@@ -383,7 +386,7 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                 value: clicks
             }));
 
-            const hourlyData = (enrichedData.map(click => {
+            const hourlyData = enrichedData.map(click => {
                 if (click.created_at) {
                     const date = new Date(click.created_at);
                     return {
@@ -393,7 +396,7 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                     };
                 }
                 return null;
-            }).filter(Boolean) as Array<{ day: number; hour: number; clicks: number }>);
+            }).filter(Boolean);
 
             setAnalyticsData({
                 rawData: enrichedData,
@@ -521,11 +524,11 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div>
                                 <p className="text-gray-400">Original URL</p>
-                                <p className="font-mono break-all">{link.original_url || '-'}</p>
+                                <p className="font-mono break-all">{link.original_url}</p>
                             </div>
                             <div>
                                 <p className="text-gray-400">Created At</p>
-                                <p>{link.created_at ? new Date(link.created_at).toLocaleString() : '-'}</p>
+                                <p>{new Date(link.created_at).toLocaleString()}</p>
                             </div>
                             <div>
                                 <p className="text-gray-400">Total Clicks</p>
@@ -586,8 +589,8 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                             </div>
                             <div className="bg-gray-900/50 border border-gray-800 rounded-xl p-6">
                                 <h3 className="text-lg font-semibold text-gray-400 mb-2">Growth Rate</h3>
-                                <p className={`text-2xl font-bold ${Number(analyticsData.metrics.growthRate) > 0 ? 'text-green-400' : 'text-red-400'}`}>
-                                    {Number(analyticsData.metrics.growthRate) > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
+                                <p className={`text-2xl font-bold ${analyticsData.metrics.growthRate > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                    {analyticsData.metrics.growthRate > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
                                 </p>
                             </div>
                         </div>
@@ -649,7 +652,7 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 <div className="text-center p-4 bg-gray-800/30 rounded-lg">
                                     <div className="text-2xl font-bold text-green-400 mb-2">
-                                        {Number(analyticsData.metrics.growthRate) > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
+                                        {analyticsData.metrics.growthRate > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
                                     </div>
                                     <div className="text-gray-400 text-sm">Week-over-week growth</div>
                                 </div>
@@ -729,14 +732,14 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                                 </svg>
                             </div>
                             <h3 className="text-lg font-medium text-white mb-2">No analytics data yet</h3>
-                            <p className="text-gray-400 mb-6">This link hasn&apos;t been clicked yet. Once someone visits your link, you&apos;ll see detailed analytics here.</p>
+                            <p className="text-gray-400 mb-6">This link hasn't been clicked yet. Once someone visits your link, you'll see detailed analytics here.</p>
                             <div className="text-sm text-gray-500">
                                 <p>Share your link to start collecting data:</p>
                                 <p className="font-mono text-green-400 mt-2">/{shortcode}</p>
                             </div>
                             <div className="mt-4 p-4 bg-yellow-900/20 border border-yellow-700/30 rounded-lg">
                                 <p className="text-yellow-400 text-sm">
-                                    <strong>Note:</strong> If you&apos;re seeing database errors, the ClickAnalytics table might not exist in your Supabase database. 
+                                    <strong>Note:</strong> If you're seeing database errors, the ClickAnalytics table might not exist in your Supabase database. 
                                     Check your database schema or create the table.
                                 </p>
                             </div>
@@ -811,13 +814,11 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                                         <CartesianGrid strokeDasharray="3 3" />
                                         <XAxis 
                                             dataKey="date" 
-                                            tickFormatter={(value) => String(value)}
+                                            tickFormatter={(value) => new Date(value).toLocaleDateString()}
                                         />
                                         <YAxis />
                                         <Tooltip 
-                                            labelFormatter={(value) => {
-                                                try { return new Date(String(value)).toLocaleDateString(); } catch { return String(value); }
-                                            }}
+                                            labelFormatter={(value) => new Date(value).toLocaleString()}
                                             contentStyle={{ backgroundColor: '#1f2937', border: 'none' }}
                                         />
                                         <Line type="monotone" dataKey="clicks" stroke="#22c55e" dot={false} />
@@ -847,22 +848,6 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                                 </div>
                             )}
 
-                            {/* City Distribution */}
-                            {analyticsData?.rawData?.some(d => !!d.city) && (
-                                <div className="bg-gray-900/50 border border-gray-800 rounded-xl p-6">
-                                    <h3 className="text-xl font-semibold mb-4">Traffic by City</h3>
-                                    <ResponsiveContainer width="100%" height={300}>
-                                        <BarChart data={Object.entries(analyticsData.rawData.reduce((acc: Record<string, number>, c) => { const k = c.city || 'Unknown'; acc[k] = (acc[k]||0)+1; return acc; }, {})).map(([city, clicks]) => ({ city, clicks })).slice(0, 10)}>
-                                            <CartesianGrid strokeDasharray="3 3" />
-                                            <XAxis dataKey="city" />
-                                            <YAxis />
-                                            <Tooltip contentStyle={{ backgroundColor: '#1f2937', border: 'none' }} />
-                                            <Bar dataKey="clicks" fill="#06b6d4" />
-                                        </BarChart>
-                                    </ResponsiveContainer>
-                                </div>
-                            )}
-
                             {/* Device Distribution */}
                             {analyticsData?.charts?.devices && analyticsData.charts.devices.length > 0 && (
                                 <div className="bg-gray-900/50 border border-gray-800 rounded-xl p-6">
@@ -874,7 +859,7 @@ export default function AnalyticsDashboard({ shortcode, linkId }: AnalyticsDashb
                                                 cx="50%"
                                                 cy="50%"
                                                 labelLine={false}
-                                                label={({ name, percent }) => `${name} ${(((percent ?? 0) * 100).toFixed(0))}%`}
+                                                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
                                                 outerRadius={80}
                                                 fill="#8884d8"
                                                 dataKey="value"
