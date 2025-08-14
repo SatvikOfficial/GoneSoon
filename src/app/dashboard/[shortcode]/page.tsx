@@ -16,18 +16,11 @@ interface PageProps {
 
 export default async function AnalyticsPage({ params }: PageProps) {
     const { shortcode } = await params;
-    const defaultLink: Link = {
-        id: 0,
-        short_code: shortcode,
-        original_url: "",
-        created_at: new Date().toISOString(),
-        user_id: "",
-        is_disabled: false
-    };
+    
 
     try {
         // Get the link data
-        const { data: link } = await supabase
+        const { data } = await supabase
             .from("Links")
             .select("id, short_code, original_url, created_at, user_id, is_disabled")
             .eq("short_code", shortcode)

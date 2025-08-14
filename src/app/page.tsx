@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabaseClient";
 import type { Session } from '@supabase/supabase-js';
 import Image from 'next/image';
 import Modal from '@/components/Modal';
+import Link from 'next/link';
 
 
 const PasteIcon = () => (
@@ -135,7 +136,7 @@ export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [enableScheduling, setEnableScheduling] = useState(false);
+  
   const [activationDate, setActivationDate] = useState("");
   const [activationTime, setActivationTime] = useState("00:00");
   const [deactivationDate, setDeactivationDate] = useState("");
@@ -250,9 +251,7 @@ export default function Home() {
     generateSectionRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-  }
+  
 
   return (
     <div className="bg-black text-white min-h-screen font-sans relative overflow-hidden">
@@ -298,7 +297,7 @@ export default function Home() {
         <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)}>
             <h3 className="text-2xl font-bold mb-4">Login Required</h3>
             <p className="text-gray-400 mb-8">Please login to create a short link.</p>
-            <a href="/login" className="bg-green-500 text-black font-bold py-3 px-6 rounded-full w-full block text-center hover:bg-green-600 transition-colors">Login</a>
+            <Link href="/login" className="bg-green-500 text-black font-bold py-3 px-6 rounded-full w-full block text-center hover:bg-green-600 transition-colors">Login</Link>
         </Modal>
       
 
@@ -325,12 +324,12 @@ export default function Home() {
               >
                 Start Creating Links
               </button>
-              <a 
+              <Link 
                 href="/pricing" 
                 className="border border-gray-600 text-white font-bold py-4 px-8 rounded-xl hover:border-green-500 hover:text-green-400 transition-all duration-200"
               >
                 View Pricing
-              </a>
+              </Link>
             </div>
           </div>
         </section>
@@ -768,7 +767,7 @@ export default function Home() {
                     <RulesIcon />
                   </div>
                   <h4 className="text-xl font-bold mb-4">2. Set Rules</h4>
-                  <p className="text-gray-400">Choose from multiple expiry options to control your link's lifespan.</p>
+                  <p className="text-gray-400">Choose from multiple expiry options to control your link&apos;s lifespan.</p>
                 </div>
                 <div className="hidden md:block absolute top-1/2 -right-4 transform -translate-y-1/2">
                   <svg className="w-8 h-8 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -887,7 +886,7 @@ export default function Home() {
           <div className="max-w-6xl mx-auto">
             <div className="text-center mb-16">
               <h2 className="text-4xl font-bold mb-4">What Our Customers Say</h2>
-              <p className="text-xl text-gray-400">Don't just take our word for it</p>
+              <p className="text-xl text-gray-400">Don&apos;t just take our word for it</p>
             </div>
             
             <div className="grid md:grid-cols-3 gap-8">
@@ -902,7 +901,7 @@ export default function Home() {
                   </div>
                 </div>
                 <p className="text-gray-300 mb-4">
-                  "GoneSoon has improved our marketing campaigns. The ability to set expiry dates on promotional links helps us create urgency and track engagement effectively."
+                  &quot;GoneSoon has improved our marketing campaigns. The ability to set expiry dates on promotional links helps us create urgency and track engagement effectively.&quot;
                 </p>
                 <div className="flex text-yellow-400">
                   {[...Array(5)].map((_, i) => (
@@ -924,7 +923,7 @@ export default function Home() {
                   </div>
                 </div>
                 <p className="text-gray-300 mb-4">
-                  "Perfect for our events! We create time-limited ticket links that expire after the event, preventing unauthorized access to our exclusive content."
+                  &quot;Perfect for our events! We create time-limited ticket links that expire after the event, preventing unauthorized access to our exclusive content.&quot;
                 </p>
                 <div className="flex text-yellow-400">
                   {[...Array(5)].map((_, i) => (
@@ -946,7 +945,7 @@ export default function Home() {
                   </div>
                 </div>
                 <p className="text-gray-300 mb-4">
-                  "As a content creator, I love sharing exclusive downloads with my audience. The click-based expiry ensures only my subscribers get access."
+                  &quot;As a content creator, I love sharing exclusive downloads with my audience. The click-based expiry ensures only my subscribers get access.&quot;
                 </p>
                 <div className="flex text-yellow-400">
                   {[...Array(5)].map((_, i) => (
@@ -975,12 +974,12 @@ export default function Home() {
                 >
                   Start Creating Links
                 </button>
-                <a 
+                <Link 
                   href="/pricing" 
                   className="border border-gray-600 text-white font-bold py-4 px-8 rounded-xl hover:border-green-500 hover:text-green-400 transition-all duration-200"
                 >
                   View Pricing
-                </a>
+                </Link>
               </div>
             </div>
           </div>
@@ -1028,7 +1027,7 @@ export default function Home() {
               <h3 className="text-white font-bold mb-4">Product</h3>
               <ul className="space-y-2">
                 <li><a href="#" className="text-gray-400 hover:text-white transition-colors">Features</a></li>
-                <li><a href="/pricing" className="text-gray-400 hover:text-white transition-colors">Pricing</a></li>
+                <li><Link href="/pricing" className="text-gray-400 hover:text-white transition-colors">Pricing</Link></li>
                 <li><a href="#" className="text-gray-400 hover:text-white transition-colors">API</a></li>
                 <li><a href="#" className="text-gray-400 hover:text-white transition-colors">Integrations</a></li>
               </ul>

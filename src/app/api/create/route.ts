@@ -62,7 +62,7 @@ export async function POST(req: Request) {
         password_hash = hashPassword(password);
     }
 
-    const { data, error } = await supabase
+    const { error } = await supabase
         .from('Links')
         .insert([
             { 
@@ -74,7 +74,8 @@ export async function POST(req: Request) {
                 start_time: start_time_db,
                 end_time: end_time_db,
                 allowed_countries: allowed_countries_db,
-                password_hash
+                password_hash,
+                created_at: new Date().toISOString()
             },
         ])
         .select();

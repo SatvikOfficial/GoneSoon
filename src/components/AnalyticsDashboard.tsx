@@ -61,10 +61,12 @@ interface AnalyticsDashboardProps {
     shortcode: string;
 }
 
+interface LinkRow { id: number; impressions?: number | null; original_url?: string; created_at?: string }
+
 export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProps) {
     const [session, setSession] = useState<Session | null>(null);
     const [user, setUser] = useState<User | null>(null);
-    const [link, setLink] = useState<any>(null);
+    const [link, setLink] = useState<LinkRow | null>(null);
     const [analyticsData, setAnalyticsData] = useState<Analytics | null>(null);
     const [currentItems, setCurrentItems] = useState<EnrichedClickData[]>([]);
     const [showRawData, setShowRawData] = useState(false);
@@ -116,7 +118,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
         }
 
         console.log('Link data fetched:', data);
-        setLink(data);
+        setLink(data as LinkRow);
     };
 
     const fetchAnalyticsData = async () => {
@@ -233,16 +235,22 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
             console.log('Raw analytics data:', data);
 
             // Add computed metrics to each click record
-            const enrichedData = data?.map(click => ({
-                ...click,
-                browser: `${click.browser_name || 'Unknown'} ${click.browser_version || ''}`.trim(),
-                os: `${click.os_name || 'Unknown'} ${click.os_version || ''}`.trim(),
-                referrer_domain: click.referrer ? new URL(click.referrer).hostname : 'Direct',
-                // Add default values for missing columns
-                screen_resolution: 'Unknown',
-                language: 'Unknown',
-                time_on_page: 0
-            })) || [];
+            const enrichedData = data?.map(click => {
+                let referrerDomain = 'Direct';
+                if (click.referrer) {
+                    try { referrerDomain = new URL(click.referrer).hostname; } catch { referrerDomain = 'Other'; }
+                }
+                return {
+                    ...click,
+                    browser: `${click.browser_name || 'Unknown'} ${click.browser_version || ''}`.trim(),
+                    os: `${click.os_name || 'Unknown'} ${click.os_version || ''}`.trim(),
+                    referrer_domain: referrerDomain,
+                    // Add default values for missing columns
+                    screen_resolution: 'Unknown',
+                    language: 'Unknown',
+                    time_on_page: 0
+                } as EnrichedClickData;
+            }) || [];
 
             console.log('Enriched analytics data:', enrichedData);
 
@@ -255,7 +263,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
             const ctr = link?.impressions ? (totalClicks / link.impressions * 100).toFixed(2) + '%' : 'N/A';
 
             // Engagement metrics
-            const bounceRate = totalClicks > 0 ? enrichedData.filter(click => click.time_on_page < 10).length / totalClicks * 100 : 0;
+            const bounceRate = totalClicks > 0 ? enrichedData.filter(click => (click.time_on_page ?? 0) < 10).length / totalClicks * 100 : 0;
             
             // Time-based metrics
             const clicksByHour = enrichedData.reduce((acc: Record<number, number>, click) => {
@@ -366,7 +374,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                 value: clicks
             }));
 
-            const hourlyData = enrichedData.map(click => {
+            const hourlyData = (enrichedData.map(click => {
                 if (click.created_at) {
                     const date = new Date(click.created_at);
                     return {
@@ -376,7 +384,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                     };
                 }
                 return null;
-            }).filter(Boolean);
+            }).filter(Boolean) as Array<{ day: number; hour: number; clicks: number }>);
 
             setAnalyticsData({
                 rawData: enrichedData,
@@ -504,11 +512,11 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                             <div>
                                 <p className="text-gray-400">Original URL</p>
-                                <p className="font-mono break-all">{link.original_url}</p>
+                                <p className="font-mono break-all">{link.original_url || '-'}</p>
                             </div>
                             <div>
                                 <p className="text-gray-400">Created At</p>
-                                <p>{new Date(link.created_at).toLocaleString()}</p>
+                                <p>{link.created_at ? new Date(link.created_at).toLocaleString() : '-'}</p>
                             </div>
                             <div>
                                 <p className="text-gray-400">Total Clicks</p>
@@ -569,8 +577,8 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                             </div>
                             <div className="bg-gray-900/50 border border-gray-800 rounded-xl p-6">
                                 <h3 className="text-lg font-semibold text-gray-400 mb-2">Growth Rate</h3>
-                                <p className={`text-2xl font-bold ${analyticsData.metrics.growthRate > 0 ? 'text-green-400' : 'text-red-400'}`}>
-                                    {analyticsData.metrics.growthRate > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
+                                <p className={`text-2xl font-bold ${Number(analyticsData.metrics.growthRate) > 0 ? 'text-green-400' : 'text-red-400'}`}>
+                                    {Number(analyticsData.metrics.growthRate) > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
                                 </p>
                             </div>
                         </div>
@@ -632,7 +640,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                 <div className="text-center p-4 bg-gray-800/30 rounded-lg">
                                     <div className="text-2xl font-bold text-green-400 mb-2">
-                                        {analyticsData.metrics.growthRate > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
+                                        {Number(analyticsData.metrics.growthRate) > 0 ? '+' : ''}{analyticsData.metrics.growthRate}%
                                     </div>
                                     <div className="text-gray-400 text-sm">Week-over-week growth</div>
                                 </div>
@@ -712,14 +720,14 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                                 </svg>
                             </div>
                             <h3 className="text-lg font-medium text-white mb-2">No analytics data yet</h3>
-                            <p className="text-gray-400 mb-6">This link hasn't been clicked yet. Once someone visits your link, you'll see detailed analytics here.</p>
+                            <p className="text-gray-400 mb-6">This link hasn&apos;t been clicked yet. Once someone visits your link, you&apos;ll see detailed analytics here.</p>
                             <div className="text-sm text-gray-500">
                                 <p>Share your link to start collecting data:</p>
                                 <p className="font-mono text-green-400 mt-2">/{shortcode}</p>
                             </div>
                             <div className="mt-4 p-4 bg-yellow-900/20 border border-yellow-700/30 rounded-lg">
                                 <p className="text-yellow-400 text-sm">
-                                    <strong>Note:</strong> If you're seeing database errors, the ClickAnalytics table might not exist in your Supabase database. 
+                                    <strong>Note:</strong> If you&apos;re seeing database errors, the ClickAnalytics table might not exist in your Supabase database. 
                                     Check your database schema or create the table.
                                 </p>
                             </div>
@@ -794,7 +802,7 @@ export default function AnalyticsDashboard({ shortcode }: AnalyticsDashboardProp
                                         <CartesianGrid strokeDasharray="3 3" />
                                         <XAxis 
                                             dataKey="date" 
-                                            tickFormatter={(value) => new Date(value).toLocaleDateString()}
+                                            tickFormatter={(value) => String(value)}
                                         />
                                         <YAxis />
                                         <Tooltip 

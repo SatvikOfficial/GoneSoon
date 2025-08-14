@@ -5,6 +5,20 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import Image from "next/image";
 
+interface Link {
+    id: number;
+    original_url: string;
+    short_code: string;
+    expiry_at: string;
+    max_clicks: number;
+    clicks: number;
+    start_time: string;
+    end_time: string;
+    allowed_countries: string[];
+    is_disabled: boolean;
+    password_hash: string;
+}
+
 interface PageProps {
     params: Promise<{ shortcode: string }>;
 }
@@ -15,7 +29,21 @@ export default function ShortCodePage({ params }: PageProps) {
     const [passwordError, setPasswordError] = useState("");
     const [showPasswordInput, setShowPasswordInput] = useState(false);
     const [shortcode, setShortcode] = useState<string>("");
-    const [link, setLink] = useState<any>(null);
+    const [link, setLink] = useState<Link | null>(null);
+    const [clientIp, setClientIp] = useState<string | null>(null);
+
+    useEffect(() => {
+        // Pre-fetch client public IP to include in analytics beacons
+        (async () => {
+            try {
+                const ipRes = await fetch('https://api.ipify.org?format=json', { cache: 'no-store' });
+                if (ipRes.ok) {
+                    const ipJson = await ipRes.json();
+                    setClientIp(ipJson.ip || null);
+                }
+            } catch {}
+        })();
+    }, []);
 
     useEffect(() => {
         // Extract shortcode from params
@@ -60,7 +88,7 @@ export default function ShortCodePage({ params }: PageProps) {
         // Set the link data
         setLink(data);
 
-        const { id: link_id, original_url, expiry_at, max_clicks, clicks, start_time, end_time, allowed_countries, is_disabled, password_hash } = data;
+        const { original_url, expiry_at, max_clicks, clicks, start_time, end_time, is_disabled, password_hash } = data;
 
         if (password_hash && !showPasswordInput) {
             setShowPasswordInput(true);
@@ -111,24 +139,31 @@ export default function ShortCodePage({ params }: PageProps) {
     useEffect(() => {
         if (link && !showPasswordInput) {
             try {
-                const analyticsData = {
-                    link_id: link.id,
-                    referrer: document.referrer || null
+                // Try to discover public IP from a lightweight service (fallback only).
+                const sendBeacon = () => {
+                    const analyticsData = {
+                        link_id: link.id,
+                        referrer: document.referrer || null,
+                        ip: clientIp
+                    };
+
+                    const dataToSend = new Blob([JSON.stringify(analyticsData)], { type: 'application/json' });
+                    navigator.sendBeacon("/api/analytics", dataToSend);
                 };
-                
-                const dataToSend = new Blob([JSON.stringify(analyticsData)], { type: 'application/json' });
-                navigator.sendBeacon("/api/analytics", dataToSend);
+
+                // Fire and forget
+                sendBeacon();
             } catch (error) {
                 console.error("Error sending analytics:", error);
             }
         }
-    }, [link, showPasswordInput]);
+    }, [link, showPasswordInput, clientIp]);
 
     useEffect(() => {
         if (shortcode) {
             fetchLinkAndRedirect();
         }
-    }, [shortcode]);
+    }, [shortcode, fetchLinkAndRedirect]);
 
     useEffect(() => {
         // Disable scrolling

@@ -1,11 +1,14 @@
 
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabaseClient';
+import { UAParser } from 'ua-parser-js';
 
-export async function POST(req: Request) {
+export const runtime = 'edge';
+
+export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
-        const { link_id, referrer } = body;
+        const { link_id, referrer: referrerFromBody, ip: ipFromBody } = body as { link_id?: number; referrer?: string | null; ip?: string | null };
 
         if (!link_id) {
             return NextResponse.json({ 
@@ -14,54 +17,80 @@ export async function POST(req: Request) {
             }, { status: 400 });
         }
 
-        let country = null;
-        let city = null;
-        let ip_address = null;
+        const headers = req.headers;
 
-        // Get client IP from headers (more reliable than client-side)
-        const forwarded = req.headers.get('x-forwarded-for');
-        const realIp = req.headers.get('x-real-ip');
-        ip_address = forwarded ? forwarded.split(',')[0] : realIp;
+        // Prefer platform-provided headers when available (e.g., Vercel)
+        const vercelCountry = headers.get('x-vercel-ip-country'); // ISO code
+        const vercelCity = headers.get('x-vercel-ip-city');
+        const refererHeader = headers.get('referer');
+        const userAgent = headers.get('user-agent') || '';
 
-        // If no IP in headers, try to get from request
-        if (!ip_address && body.ip_address && body.ip_address !== 'unknown') {
-            ip_address = body.ip_address;
-        }
+        // Best-effort client IP extraction through proxy headers
+        const xForwardedFor = headers.get('x-forwarded-for');
+        const xRealIp = headers.get('x-real-ip');
+        const cfConnectingIp = headers.get('cf-connecting-ip');
+        const xClientIp = headers.get('x-client-ip');
+        const forwardedIp = xForwardedFor?.split(',').map(ip => ip.trim()).find(Boolean) || null;
+        const ip_address = forwardedIp || xRealIp || cfConnectingIp || xClientIp || ipFromBody || null;
 
-        // Only try to get geo data if we have a valid IP address
-        if (ip_address && ip_address !== 'unknown' && ip_address !== '127.0.0.1' && ip_address !== '::1') {
+        // Prefer header-provided geo (Edge on Vercel). Avoid accessing untyped fields.
+        let country: string | undefined = vercelCountry || undefined;
+        let city: string | undefined = vercelCity || undefined;
+
+        // Fallback to external IP geolocation if needed and we have an IP
+        if ((!country || !city) && ip_address) {
             try {
-                // Use a more reliable geolocation service
-                const response = await fetch(`http://ip-api.com/json/${ip_address}?fields=status,message,country,countryCode,city,region,regionName,zip,lat,lon,timezone,isp,org,as,mobile,proxy,hosting,query`, {
-                    headers: {
-                        'User-Agent': 'GoneSoon-Analytics/1.0'
-                    }
-                });
-                
-                if (response.ok) {
-                    const geoData = await response.json();
-                    if (geoData.status === 'success') {
-                        country = geoData.country;
-                        city = geoData.city;
-                        console.log(`Geo data for ${ip_address}: ${city}, ${country}`);
-                    }
+                const geoRes = await fetch(`https://ipapi.co/${ip_address}/json/`, { cache: 'no-store' });
+                if (geoRes.ok) {
+                    const geoJson = await geoRes.json();
+                    country = country || geoJson.country_name || geoJson.country || undefined;
+                    city = city || geoJson.city || undefined;
                 }
-            } catch (error) {
-                console.error("Error fetching geo data:", error);
+            } catch {
+                // Ignore failures and fall back to Unknown
             }
         }
 
+        // Parse device/browser/OS from user-agent
+        const parser = new UAParser(userAgent);
+        const browser = parser.getBrowser();
+        const os = parser.getOS();
+        const device = parser.getDevice();
+        const device_type = device.type ? device.type : 'desktop';
+
+        const browser_name = browser.name || 'Unknown';
+        const browser_version = browser.version || '';
+        const os_name = os.name || 'Unknown';
+        const os_version = os.version || '';
+
+        // Normalize country codes to display names when possible
+        const normalizedCountry = (() => {
+            if (!country) return undefined;
+            const trimmed = country.trim();
+            // If a 2-letter region code, try to resolve to display name
+            if (/^[A-Za-z]{2}$/.test(trimmed)) {
+                try {
+                    const regionNames = new Intl.DisplayNames(['en'], { type: 'region' });
+                    const display = regionNames.of(trimmed.toUpperCase());
+                    return display || trimmed.toUpperCase();
+                } catch {
+                    return trimmed.toUpperCase();
+                }
+            }
+            return trimmed;
+        })();
+
         const analyticsData = {
             link_id,
-            ip_address: ip_address || null,
-            country: country || 'Unknown',
+            ip_address: ip_address,
+            country: normalizedCountry || 'Unknown',
             city: city || 'Unknown',
-            device_type: 'desktop',
-            browser_name: 'Unknown',
-            browser_version: '',
-            os_name: 'Unknown',
-            os_version: '',
-            referrer: referrer || null
+            device_type: device_type,
+            browser_name: browser_name,
+            browser_version: browser_version,
+            os_name: os_name,
+            os_version: os_version,
+            referrer: (referrerFromBody || refererHeader) || null
         };
 
         const { error } = await supabase.from('ClickAnalytics').insert([analyticsData]);

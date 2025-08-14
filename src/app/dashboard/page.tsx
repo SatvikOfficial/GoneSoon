@@ -3,19 +3,36 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import type { Session, User } from '@supabase/supabase-js';
-import Image from 'next/image';
 import Link from 'next/link';
+import { formatDistanceToNow } from 'date-fns';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import QRCodeDisplay from '@/components/QRCodeDisplay';
 import Modal from '@/components/Modal';
 
+interface ClickAnalytics {
+    id: number;
+    link_id: number;
+    created_at: string;
+}
+
+interface Link {
+    id: number;
+    created_at: string;
+    short_code: string;
+    original_url: string;
+    is_disabled: boolean;
+    ClickAnalytics: ClickAnalytics[];
+}
+
 export default function DashboardPage() {
     const [session, setSession] = useState<Session | null>(null);
     const [user, setUser] = useState<User | null>(null);
-    const [links, setLinks] = useState<any[]>([]);
+    const [links, setLinks] = useState<Link[]>([]);
+    const [sortedLinks, setSortedLinks] = useState<Link[]>([]);
     const [showDisableModal, setShowDisableModal] = useState(false);
     const [showQRModal, setShowQRModal] = useState(false);
-    const [selectedLink, setSelectedLink] = useState<any>(null);
+    const [selectedLink, setSelectedLink] = useState<Link | null>(null);
+    const [sortOption, setSortOption] = useState('created_at');
     const [isLoading, setIsLoading] = useState(false);
 
     useEffect(() => {
@@ -41,12 +58,13 @@ export default function DashboardPage() {
             if (user) {
                 const { data, error } = await supabase
                     .from("Links")
-                    .select("*")
+                    .select("*, ClickAnalytics(*)")
                     .eq("user_id", user.id);
                 if (error) {
                     console.error("Error fetching links:", error);
                 } else {
                     setLinks(data);
+                    setSortedLinks(data);
                 }
             }
         };
@@ -68,17 +86,27 @@ export default function DashboardPage() {
         setIsLoading(false);
     };
 
-    const handleDisableClick = (link: any) => {
+    const handleDisableClick = (link: Link) => {
         setSelectedLink(link);
         setShowDisableModal(true);
     };
+
+    useEffect(() => {
+        const sorted = [...links];
+        if (sortOption === 'created_at') {
+            sorted.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        } else if (sortOption === 'clicks') {
+            sorted.sort((a, b) => b.ClickAnalytics.length - a.ClickAnalytics.length);
+        }
+        setSortedLinks(sorted);
+    }, [sortOption, links]);
 
     if (!session) {
         return (
             <div className="bg-black text-white min-h-screen font-sans flex items-center justify-center">
                 <main className="text-center">
                     <p className="text-lg text-gray-400 mt-4">Please login to view your dashboard.</p>
-                    <a href="/login" className="mt-8 inline-block bg-green-500 text-black font-bold py-3 px-6 rounded-full hover:bg-green-600 transition-colors">Login</a>
+                    <Link href="/login" className="mt-8 inline-block bg-green-500 text-black font-bold py-3 px-6 rounded-full hover:bg-green-600 transition-colors">Login</Link>
                 </main>
             </div>
         );
@@ -151,6 +179,16 @@ export default function DashboardPage() {
                 <div className="bg-gradient-to-br from-gray-900 to-gray-800 rounded-2xl border border-gray-700/50 overflow-hidden shadow-2xl">
                     <div className="px-6 py-4 border-b border-gray-700/50">
                         <h2 className="text-xl font-bold text-white">Your Links</h2>
+                        <div className="relative">
+                            <select 
+                                value={sortOption}
+                                onChange={(e) => setSortOption(e.target.value)}
+                                className="bg-gray-800 text-white border border-gray-700 rounded-md px-3 py-2"
+                            >
+                                <option value="created_at">Most recent</option>
+                                <option value="clicks">Most popular</option>
+                            </select>
+                        </div>
                         <p className="text-gray-400 text-sm mt-1">Manage and monitor your short links</p>
                     </div>
                     
@@ -180,12 +218,13 @@ export default function DashboardPage() {
                                     <tr className="border-b border-gray-700/50">
                                         <th className="px-6 py-4 text-left text-sm font-medium text-gray-300">Short Code</th>
                                         <th className="px-6 py-4 text-left text-sm font-medium text-gray-300">Original URL</th>
+                                        <th className="px-6 py-4 text-left text-sm font-medium text-gray-300">Date</th>
                                         <th className="px-6 py-4 text-left text-sm font-medium text-gray-300">Status</th>
                                         <th className="px-6 py-4 text-left text-sm font-medium text-gray-300">Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {links.map(link => (
+                                    {sortedLinks.map(link => (
                                         <tr key={link.id} className={`border-b border-gray-700/30 hover:bg-gray-800/30 transition-colors ${link.is_disabled ? 'opacity-60' : ''}`}>
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-3">
@@ -208,6 +247,9 @@ export default function DashboardPage() {
                                                 <div className="max-w-[200px] sm:max-w-xs truncate text-gray-300" title={link.original_url}>
                                                     {link.original_url}
                                                 </div>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <div className="text-gray-300">{formatDistanceToNow(new Date(link.created_at))} ago</div>
                                             </td>
                                             <td className="px-6 py-4">
                                                 <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
